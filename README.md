@@ -6,6 +6,8 @@ CircuitTracer helps one person find the breaker that feeds a distant outlet. Plu
 
 > **CircuitTracer is a circuit-mapping aid, not a voltage tester.** NO SIGNAL means the receiver stopped hearing the transmitter. The outlet may still be live if the radio link fails. Use a properly rated voltage tester at the point of work before touching wiring.
 
+[Watch the 22-second demo on YouTube](https://youtube.com/shorts/AIl0L8CYd9E)
+
 [Illustrated Quick Start (PDF)](CircuitTracer-Quick-Start.pdf)
 
 ## What you need
