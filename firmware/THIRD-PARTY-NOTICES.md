@@ -1,10 +1,10 @@
 # Third-party notices for CircuitTracer firmware
 
-These notices apply to the v0.1.0 and v0.2.0 flash images in this directory. CircuitTracer's original work remains under its [MIT license](../LICENSE). Bundled components remain under their respective licenses. Recipients may modify the firmware for their own use and reverse engineer it for debugging those modifications.
+These notices apply to the two v0.2.0 flash images in this directory. CircuitTracer's original work remains under its [MIT license](../LICENSE). Bundled components remain under their respective licenses. Recipients may modify the firmware for their own use and reverse engineer it for debugging those modifications.
 
 ## Arduino and the display/radio libraries
 
-- **Arduino-ESP32 2.0.17**, PlatformIO package `3.20017.241212+sha.dcc1105b`: statically linked, LGPL-2.1-or-later. See the [full LGPL license](licenses/Arduino.txt), the build-source archive for [v0.2.0](CircuitTracer-v0.2.0-build-sources.zip?raw=true) or [v0.1.0](CircuitTracer-v0.1.0-build-sources.zip?raw=true), and the [rebuild and relink instructions](REBUILD.md). The core identifies upstream revision `5e19e086`; the archive preserves the actual sources as packaged for this build.
+- **Arduino-ESP32 2.0.17**, PlatformIO package `3.20017.241212+sha.dcc1105b`: statically linked, LGPL-2.1-or-later. See the [full LGPL license](licenses/Arduino.txt), the [v0.2.0 build-source archive](CircuitTracer-v0.2.0-build-sources.zip?raw=true), and the [rebuild and relink instructions](REBUILD.md). The core identifies upstream revision `5e19e086`; the archive preserves the actual sources as packaged for this build.
 - **RadioLib 7.1.2**, Jan Gromeš: [MIT license and copyright](licenses/RadioLib.txt).
 - **U8g2 2.36.5**: [BSD-2-Clause and font notices](licenses/U8g2.txt). The bold 12-, 14-, and 24-pt glyphs use the Adobe and Digital Equipment Corporation X11 notices included there. The upstream [6×12 bitmap source](https://raw.githubusercontent.com/olikraus/u8g2/master/tools/font/bdf/6x12.bdf) identifies itself as public domain.
 

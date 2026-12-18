@@ -20,7 +20,7 @@ CircuitTracer helps one person find the breaker that feeds a distant outlet. Plu
 
 Download one of the files below, then follow the browser flashing steps. The same files are in the `firmware/` folder if you clone the repo or download its ZIP.
 
-**Display versions:** The v0.2.0 downloads below match the illustrated Quick Start. The older v0.1.0 files are kept in the firmware folder for reference. In that older version, **REMOTE ON** means **ON** and **NO SIGNAL** means **OFF**.
+The **v0.2.0** downloads below match the illustrated Quick Start.
 
 | Image | Address | Use it for |
 | --- | --- | --- |
