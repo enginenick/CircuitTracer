@@ -2,9 +2,9 @@
 
 CircuitTracer helps one person find the breaker that feeds a distant outlet. Plug a small LoRa transmitter into the outlet, carry a battery-powered receiver to the breaker panel, and watch its screen as you switch breakers off and back on. No helper, phone app, Wi-Fi, or wired connection between the boxes is needed.
 
-**Example:** An upstairs outlet has no useful label at the basement panel. Plug the transmitter into that outlet and carry the receiver downstairs. First verify that the receiver shows **REMOTE ON**. Switch a candidate breaker off and watch for **NO SIGNAL**, then turn it back on and check that **REMOTE ON** returns. Repeat to confirm. This replaces shouting up the stairs or trying to hear a radio from the basement.
+**Example:** An upstairs outlet has no useful label at the basement panel. Plug the transmitter into that outlet and carry the receiver downstairs. First verify that the receiver shows **ON**. Switch a candidate breaker off and watch for **OFF**, then turn it back on and check that **ON** returns. Repeat to confirm. This replaces shouting up the stairs or trying to hear a radio from the basement.
 
-> **CircuitTracer is a circuit-mapping aid, not a voltage tester.** NO SIGNAL means the receiver stopped hearing the transmitter. The outlet may still be live if the radio link fails. Use a properly rated voltage tester at the point of work before touching wiring.
+> **CircuitTracer is a circuit-mapping aid, not a voltage tester.** **OFF** means the receiver is not hearing the transmitter. The outlet may still be live if the radio link fails. Use a properly rated voltage tester at the point of work before touching wiring.
 
 [Watch the 22-second demo on YouTube](https://youtube.com/shorts/AIl0L8CYd9E)
 
@@ -19,6 +19,8 @@ CircuitTracer helps one person find the breaker that feeds a distant outlet. Plu
 ## Getting started: install without building
 
 Download one of the files below, then follow the browser flashing steps. The same files are in the `firmware/` folder if you clone the repo or download its ZIP.
+
+**Display versions:** The downloadable v0.1.0 firmware uses the original labels: **REMOTE ON** means **ON**, and **NO SIGNAL** means **OFF**. The current source and illustrated Quick Start use the simpler screens described under [Use it](#use-it).
 
 | Image | Address | Use it for |
 | --- | --- | --- |
@@ -61,14 +63,12 @@ py -m esptool --chip esp32s3 --port COM7 write-flash 0x10000 CircuitTracer-v0.1.
 
 ## Use it
 
-1. **Outlet:** Plug the battery-free board into the outlet through its USB wall adapter. Leave it in **OUTLET SIDE (TX)**, where it displays **SIGNAL ON** with expanding radio waves after successful sends.
-2. **Panel:** Power the portable board. If it is in TX, tap and release **PRG** to select **PANEL SIDE (RX)**. Tap and release again to return to TX. Both boards run identical firmware. A fresh unit defaults to TX; later it remembers the last mode selected with the button. Don’t hold PRG during startup unless you intend to enter the bootloader.
-3. **Check the path:** At the panel, verify that **REMOTE ON** stays steady before mapping a breaker. The footer shows received signal strength in dBm. **NO SIGNAL** pulses the entire status row and labels any retained reading **Last**. If the display toggles while the outlet still has power, improve placement or use a different tracing method.
-4. **Use one transmitter at a time.** The receiver accepts any compatible CircuitTracer beacon; units aren’t individually paired. Keep other CircuitTracer transmitters off during a test.
+1. **Outlet:** Plug the battery-free board into the outlet through its USB wall adapter. The wall-socket icon identifies Outlet mode. The animated waves show that the board is sending, not that the signal reached the panel.
+2. **Panel:** Power the portable board. If it shows the wall-socket icon, tap and release **PRG**. The panel screen shows big **ON** or **OFF**. Another tap switches back to Outlet. Both boards use identical firmware. A fresh board starts in Outlet mode and then remembers the last mode selected with the button. Don't hold PRG during startup unless you intend to enter the bootloader.
+3. **Check the path:** Confirm that **ON** stays steady before mapping a breaker. The signal bar fills as the signal gets stronger, with a small dBm reading beside it. With no signal, the bar is empty and the reading shows dashes. If the display toggles while the outlet still has power, improve placement or use another tracing method.
+4. **Use one transmitter at a time.** The receiver accepts any compatible CircuitTracer beacon. Keep other CircuitTracer transmitters off during a test.
 
-The current source includes an estimated battery icon in the lower right in RX mode. It shows three fill levels and blinks when the measured voltage is low. It’s a rough indication for battery-only use, not a percentage or charging indicator.
-
-The startup logo stays on screen for about 1.5 seconds while the radio sends or listens. The live TX or RX display follows automatically.
+The panel's lower-right battery icon shows estimated charge and blinks when it gets low. It doesn't indicate charging. The startup logo stays on screen for about 1.5 seconds while the radio sends or listens.
 
 ## Power down the battery-powered box
 
@@ -92,7 +92,7 @@ pio run -e heltec-v3-us915 -t upload --upload-port PORT
 
 Replace `PORT` with the detected port, such as `COM7` on Windows. The compiled `firmware.bin` is the application only, not a complete first-install image. Use the same build on both boards.
 
-**Where to make changes:** `CircuitTracer/CircuitTracer.ino` contains the display, transmit/receive logic, splash and firmware version. `CircuitTracer/PowerButton.h` handles the button and sleep timing; `CircuitTracer/Presence.h` controls beacon timeout. `platformio.ini` pins the board environment and library versions. After a change, re-run the host tests and do the unplug/replug test on both units.
+**Where to make changes:** `CircuitTracer/CircuitTracer.ino` contains the display, transmit/receive logic, splash and firmware version. `CircuitTracer/Mode.h` defines mode selection, meter scaling and ripple timing. `CircuitTracer/PowerButton.h` handles the button and sleep timing; `CircuitTracer/Presence.h` controls beacon timeout. `platformio.ini` pins the board environment and library versions. After a change, re-run the host tests and do the unplug/replug test on both units.
 
 ```sh
 g++ -std=c++17 -Wall -Wextra tests/presence_test.cpp -o presence_test
@@ -104,9 +104,9 @@ g++ -std=c++17 -Wall -Wextra tests/presence_test.cpp -o presence_test
 
 ## How it works and what’s tested
 
-The TX board sends a short raw LoRa beacon about every **150 ms**. The RX board listens continuously and reports **NO SIGNAL** after **525 ms** without a valid beacon. It does not need a reply or a gateway. The build uses 915 MHz, SF9, 500 kHz bandwidth, coding rate 4/5, and 10 dBm transmit power. Use hardware and settings appropriate to your region.
+The TX board sends a short raw LoRa beacon about every **150 ms**. The RX board listens continuously and reports **OFF** after **525 ms** without a valid beacon. It does not need a reply or a gateway. The build uses 915 MHz, SF9, 500 kHz bandwidth, coding rate 4/5, and 10 dBm transmit power. Use hardware and settings appropriate to your region.
 
-In ten close-range bench trials with the one-way radio firmware, holding the transmitter in reset produced **NO SIGNAL in 0.47–0.59 seconds**; releasing reset produced **REMOTE ON in 0.71–0.73 seconds**. Both role assignments were tested, with zero false drops over two minutes. These results measure reset and radio behavior, not USB charger startup or a guaranteed range. Test your own path through the building.
+In ten close-range bench trials with the one-way radio firmware, holding the transmitter in reset produced **signal loss in 0.47–0.59 seconds**; releasing reset produced **signal recovery in 0.71–0.73 seconds**. Both role assignments were tested, with zero false drops over two minutes. These results measure reset and radio behavior, not USB charger startup or a guaranteed range. Test your own path through the building.
 
 Serial diagnostics run at 115200 baud. `tests/presence_test.cpp` covers timeout and battery thresholds. Set both units to TX using the physical button before running the bench script so either can restart in TX. Serial test commands do not save the mode. With both USB serial ports available, `python tests/bench_oneway.py PORT1 PORT2` runs the timing test using [pySerial](https://github.com/pyserial/pyserial). It changes roles over USB using `T` and `R`, so it doesn’t exercise the physical PRG button.
 

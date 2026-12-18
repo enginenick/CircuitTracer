@@ -92,8 +92,8 @@ try:
             off,on=trial(tx,rx)
             loss.append(off); link.append(on)
         drops+=soak(rx)
-    stats('RESET HOLD TO NO SIGNAL',loss)
-    stats('RESET RELEASE TO REMOTE ON',link)
+    stats('RESET HOLD TO SIGNAL LOSS',loss)
+    stats('RESET RELEASE TO SIGNAL RECOVERY',link)
     print(f'FALSE DROPS TOTAL: {drops} across {2*args.soak:g} seconds',flush=True)
 finally:
     for p in ports: p.rts=False; p.close()

@@ -1,3 +1,4 @@
+#include "../CircuitTracer/Mode.h"
 #include <assert.h>
 #include <stdint.h>
 #include "../CircuitTracer/Presence.h"

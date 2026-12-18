@@ -10,6 +10,7 @@
 #include "Presence.h"
 #include "Battery.h"
 #include "PowerButton.h"
+#include "Mode.h"
 
 // Heltec WiFi LoRa 32 V3 (MakerFocus US915 kit), not WiFi Kit 32 or V4-R8.
 constexpr int kSck = 9, kMiso = 11, kMosi = 10, kNss = 8;
@@ -18,9 +19,8 @@ constexpr int kVext = 36, kLed = 35, kModeButton = 0;  // PRG, sampled only afte
 constexpr float kFrequencyMhz = 915.0f, kBandwidthKhz = 500.0f;
 constexpr uint8_t kSpreadingFactor = 9;
 constexpr int8_t kTxPowerDbm = 10;  // Do not increase without checking regional limits.
-constexpr bool kShowUnitCount = false;  // Optional: display 1 + directly heard peers.
 constexpr bool kLogPackets = false;
-constexpr char kFirmwareVersion[] = "v0.1.0";
+constexpr char kFirmwareVersion[] = "v0.1.1-rc.1";
 constexpr uint8_t kBootLogo[] PROGMEM = {
     0x00, 0x00, 0x00, 0x80, 0x01, 0x00, 0x7f, 0x00, 0x80, 0x03, 0x80, 0x3f, 0x00, 0x00, 0x03,
     0xc0, 0x1f, 0x00, 0x10, 0x06, 0xc0, 0x1f, 0x00, 0x38, 0x04, 0xe0, 0x0f, 0x00, 0x30, 0x0c,
@@ -45,6 +45,7 @@ uint8_t packet[tracer::kPacketSize];
 uint32_t nextTx = 0;
 bool listenOk = false;
 bool receiveOnly = false;
+tracer::Mode operatingMode = tracer::Mode::Outlet;
 bool buttonRaw = HIGH, buttonStable = HIGH;
 uint32_t buttonChangedAt = 0;
 tracer::PowerButton powerButton;
@@ -53,12 +54,12 @@ uint8_t shownSleepTenths = 0;
 enum class Screen : uint8_t { Boot, Sending, Linked, NoLink, Error };
 Screen lastScreen = Screen::Boot;
 uint8_t lastAnimation = 255;
-size_t lastPeerCount = 0;
 bool hasRssi = false;
 int lastRssi = 0, shownRssi = 0;
 uint32_t lastPeerRx = 0, lastUiPaint = 0;
-uint32_t lastBeaconSent = 0;
-uint8_t beaconFrame = 255;
+uint32_t lastBeaconSent = 0, lastRippleFrame = 0;
+uint8_t ripplePhase = 0;
+bool beaconSent = false;
 constexpr int kVbat = 1, kAdcCtrl = 37;
 bool adcActiveHigh, batterySampling = false;
 uint32_t lastBatteryStart = 0;
@@ -91,9 +92,69 @@ bool batteryBlink(uint32_t now) { return batteryLevel == 0 && ((now / 500) % 2);
 
 void IRAM_ATTR onRadioInterrupt() { rxReady = true; }
 
-void renderStatus(Screen screen, uint8_t animation = 0, size_t peers = 0,
-                  const char* error = nullptr, bool footerOnly = false,
-                  uint8_t sleepTenths = 0) {
+void renderBattery() {
+  if (batteryLevel < 0 || batteryBlink(millis())) return;
+  oled.drawFrame(107, 52, 18, 10);
+  oled.drawBox(125, 55, 2, 4);
+  for (int i = 0; i < batteryLevel; ++i) oled.drawBox(109 + 5 * i, 54, 4, 6);
+}
+
+void renderPanel(bool linked, uint8_t sleepTenths) {
+  if (linked) oled.drawBox(1, 1, 126, 49);
+  else oled.drawFrame(1, 1, 126, 49);
+  oled.setDrawColor(linked ? 0 : 1);
+  oled.setFont(u8g2_font_helvB24_tr);
+  const char* state = linked ? "ON" : "OFF";
+  oled.drawStr((128 - oled.getStrWidth(state)) / 2, 37, state);
+  oled.setDrawColor(1);
+  if (!sleepTenths) {
+    oled.drawFrame(3, 54, 52, 8);
+    if (linked) {
+      oled.drawBox(5, 56, tracer::signalBarWidth(lastRssi), 4);
+    }
+    oled.setFont(u8g2_font_5x7_tr);
+    char value[16];
+    if (linked) snprintf(value, sizeof(value), "%d dBm", lastRssi);
+    else snprintf(value, sizeof(value), "-- dBm");
+    oled.drawStr(59, 61, value);
+    renderBattery();
+  }
+}
+
+void renderOutlet(uint8_t wavePhase, bool sleepCountdown) {
+  const uint8_t y = sleepCountdown ? 4 : 10;
+  oled.drawRFrame(26, y, 37, 44, 8);
+  oled.drawRFrame(27, y + 1, 35, 42, 7);
+  oled.drawRBox(34, y + 10, 5, 12, 1);
+  oled.drawRBox(48, y + 10, 5, 10, 1);
+  oled.drawDisc(44, y + 30, 4, U8G2_DRAW_UPPER_LEFT | U8G2_DRAW_UPPER_RIGHT);
+  oled.drawBox(40, y + 30, 9, 4);
+  if (wavePhase == tracer::kRippleHidden) return;
+  const int cx = 68, cy = y + 22;
+  // Approximate a circular wavefront from the center to 52 degrees.
+  constexpr uint8_t xScale[] = {100, 97, 90, 78, 62};
+  constexpr uint8_t yScale[] = {0, 22, 44, 63, 79};
+  for (uint8_t wave = 0; wave < tracer::kRippleWaves; ++wave) {
+    const uint8_t radius = tracer::outletWaveRadius(wavePhase, wave);
+    // A monochrome fade: thin the wave, then retract the tips as it exits.
+    const uint8_t width = radius >= 27 ? 1 : 2;
+    const uint8_t segments = radius >= 31 ? 1 : radius >= 29 ? 2 : radius >= 28 ? 3 : 4;
+    for (uint8_t i = 1; i <= segments; ++i) {
+      const int x0 = cx + (radius * xScale[i - 1] + 50) / 100;
+      const int x1 = cx + (radius * xScale[i] + 50) / 100;
+      const int y0 = (radius * yScale[i - 1] + 50) / 100;
+      const int y1 = (radius * yScale[i] + 50) / 100;
+      for (int dx = 0; dx < width; ++dx) {
+        oled.drawLine(x0 + dx, cy - y0, x1 + dx, cy - y1);
+        oled.drawLine(x0 + dx, cy + y0, x1 + dx, cy + y1);
+      }
+    }
+  }
+
+}
+
+void renderStatus(Screen screen, uint8_t animation = 0, const char* error = nullptr,
+                  bool footerOnly = false, uint8_t sleepTenths = 0, bool waveOnly = false) {
   const bool linked = screen == Screen::Linked;
   digitalWrite(kLed, linked ? HIGH : LOW);
   oled.clearBuffer();
@@ -108,103 +169,26 @@ void renderStatus(Screen screen, uint8_t animation = 0, size_t peers = 0,
     return;
   }
 
-  oled.drawBox(0, 0, 128, 13);
-  oled.setDrawColor(0);
-  const char* title = receiveOnly ? "PANEL SIDE (RX)" : "OUTLET SIDE (TX)";
-  oled.setFont(u8g2_font_6x12_tr);
-  oled.drawStr((128 - oled.getStrWidth(title)) / 2, 10, title);
-  oled.setDrawColor(1);
-
-  oled.setFont(u8g2_font_helvB14_tr);
-  const char* headline = "CircuitTracer";
-  const char* footer = kFirmwareVersion;
-  char count[24];
-  switch (screen) {
-    case Screen::Boot:
-      break;
-    case Screen::Sending:
-      headline = animation < 4 ? "SIGNAL ON" : "SIGNAL OFF";
-      footer = "";
-      break;
-    case Screen::Linked:
-      headline = "REMOTE ON";
-      snprintf(count, sizeof(count), "RSSI %d dBm", lastRssi);
-      footer = count;
-      if (kShowUnitCount) {
-        snprintf(count, sizeof(count), "%u units incl. this",
-                 static_cast<unsigned>(peers + 1));
-        footer = count;
-      }
-      break;
-    case Screen::NoLink:
-      headline = "NO SIGNAL";
-      if (hasRssi) {
-        snprintf(count, sizeof(count), "Last %d dBm", lastRssi);
-        footer = count;
-      } else {
-        footer = "";
-      }
-      break;
-    case Screen::Error:
-      headline = "RADIO ERROR";
-      footer = error ? error : "See USB serial";
-      break;
-  }
-
-  if (screen == Screen::Linked || screen == Screen::NoLink) {
-    const bool pulse = !linked && (animation % 2 == 0);
-    if (pulse) {
-      oled.drawBox(1, 20, 126, 24);
-      oled.setDrawColor(0);
-    }
-    oled.drawCircle(10, 32, 8);
-    if (linked) {
-      oled.drawLine(6, 32, 9, 35);
-      oled.drawLine(9, 35, 15, 28);
-    } else {
-      oled.drawLine(7, 29, 13, 35);
-      oled.drawLine(13, 29, 7, 35);
-    }
+  if (linked || screen == Screen::NoLink) {
+    renderPanel(linked, sleepTenths);
+  } else if (screen == Screen::Sending) {
+    renderOutlet(animation, sleepTenths != 0);
+  } else {
     oled.setFont(u8g2_font_helvB12_tr);
-    oled.drawStr(23, 39, headline);
-    oled.setDrawColor(1);
-  } else {
-    oled.drawStr(3, 39, headline);
-  }
-
-  oled.drawHLine(3, 47, 122);
-  oled.setFont(u8g2_font_6x12_tr);
-  if (screen == Screen::Linked && !kShowUnitCount) {
-    oled.drawDisc(11, 62, 1);
-    oled.drawCircle(11, 62, 4, U8G2_DRAW_UPPER_LEFT | U8G2_DRAW_UPPER_RIGHT);
-    oled.drawCircle(11, 62, 7, U8G2_DRAW_UPPER_LEFT | U8G2_DRAW_UPPER_RIGHT);
-    oled.drawStr(22, 60, footer);
-  } else {
-    oled.drawStr(4, 60, footer);
-  }
-  if (screen == Screen::Sending && animation < 4) {
-    oled.drawDisc(64, 61, 1);
-    for (uint8_t arc = 1; arc <= animation; ++arc) {
-      oled.drawCircle(64, 61, 3 * arc, U8G2_DRAW_UPPER_LEFT | U8G2_DRAW_UPPER_RIGHT);
-    }
-  }
-  if (receiveOnly && (screen == Screen::Linked || screen == Screen::NoLink)
-      && batteryLevel >= 0 && !batteryBlink(millis())) {
-    oled.drawFrame(107, 52, 18, 10);
-    oled.drawBox(125, 55, 2, 4);
-    for (int i = 0; i < batteryLevel; ++i) oled.drawBox(109 + 5 * i, 54, 4, 6);
+    oled.drawStr(11, 30, "RADIO ERROR");
+    oled.setFont(u8g2_font_6x12_tr);
+    oled.drawStr(5, 55, error ? error : "See USB serial");
   }
   if (sleepTenths) {
     char label[24];
     snprintf(label, sizeof(label), "POWER DOWN IN %u.%u",
              static_cast<unsigned>(sleepTenths / 10), static_cast<unsigned>(sleepTenths % 10));
-    oled.setDrawColor(0);
-    oled.drawBox(0, 49, 128, 15);
-    oled.setDrawColor(1);
-    oled.drawStr((128 - oled.getStrWidth(label)) / 2, 60, label);
+    oled.setFont(u8g2_font_6x12_tr);
+    oled.drawStr((128 - oled.getStrWidth(label)) / 2, 61, label);
   }
   const uint32_t displayStart = micros();
-  if (footerOnly) oled.updateDisplayArea(0, 6, 16, 2);
+  if (waveOnly) oled.updateDisplayArea(8, 0, 5, 8);
+  else if (footerOnly) oled.updateDisplayArea(0, 6, 16, 2);
   else oled.sendBuffer();
   const uint32_t displayMicros = micros() - displayStart;
   if (displayMicros > 80000) {
@@ -219,49 +203,55 @@ void restartReceive() {
   if (!listenOk) Serial.printf("RX startup failed: %d\n", state);
 }
 
-bool loadReceiveMode() {
+tracer::Mode loadMode() {
   nvs_handle_t handle;
-  if (nvs_open("ct_role", NVS_READONLY, &handle) != ESP_OK) return false;
-  uint8_t saved = 0;
-  const auto status = nvs_get_u8(handle, "receive", &saved);
+  if (nvs_open("ct_role", NVS_READONLY, &handle) != ESP_OK) return tracer::Mode::Outlet;
+  uint8_t rx = 0;
+  nvs_get_u8(handle, "receive", &rx);
   nvs_close(handle);
-  return status == ESP_OK && saved == 1;
+  return tracer::modeFromStorage(rx);
 }
 
-void saveReceiveMode(bool rx) {
+void saveMode(tracer::Mode mode) {
   nvs_handle_t handle;
   esp_err_t status = nvs_open("ct_role", NVS_READWRITE, &handle);
   if (status == ESP_OK) {
-    uint8_t saved = 0;
-    if (nvs_get_u8(handle, "receive", &saved) != ESP_OK || saved != uint8_t(rx)) {
-      status = nvs_set_u8(handle, "receive", uint8_t(rx));
-      if (status == ESP_OK) status = nvs_commit(handle);
-    }
+    // Preserve the original receive flag so an older image still restores TX vs RX.
+    status = nvs_set_u8(handle, "receive", uint8_t(tracer::isReceive(mode)));
+    if (status == ESP_OK) status = nvs_commit(handle);
     nvs_close(handle);
   }
   if (status != ESP_OK) Serial.printf("Mode save failed: %d\n", static_cast<int>(status));
 }
 
-void setMode(bool rx) {
-  if (receiveOnly == rx) return;
-  radio.standby();
-  receiveOnly = rx;
-  if (batterySampling) digitalWrite(kAdcCtrl, adcActiveHigh ? LOW : HIGH);
-  batterySampling = false;
-  batteryMv = 0;
-  batteryLevel = -1;
-  lastBatteryStart = millis() - kBatteryPeriodMs;
-  presence = tracer::Presence{};
-  hasRssi = false;
-  listenOk = false;
-  rxReady = false;
-  if (rx) restartReceive();
-  else {
-    beaconFrame = 255;
-    nextTx = millis();
-  }
+void logMode() {
+  Serial.println(receiveOnly ? "MODE RX" : "MODE TX");
+}
+
+void setMode(tracer::Mode mode) {
+  if (operatingMode == mode) return;
+  operatingMode = mode;
+  const bool rx = tracer::isReceive(mode);
   lastScreen = Screen::Boot;
-  Serial.println(rx ? "MODE RX" : "MODE TX");
+  {
+    radio.standby();
+    receiveOnly = rx;
+    if (batterySampling) digitalWrite(kAdcCtrl, adcActiveHigh ? LOW : HIGH);
+    batterySampling = false;
+    batteryMv = 0;
+    batteryLevel = -1;
+    lastBatteryStart = millis() - kBatteryPeriodMs;
+    presence = tracer::Presence{};
+    hasRssi = false;
+    listenOk = false;
+    rxReady = false;
+    if (rx) restartReceive();
+    else {
+      beaconSent = false;
+      nextTx = millis();
+    }
+  }
+  logMode();
 }
 
 void enterDeepSleep() {
@@ -302,16 +292,16 @@ void readModeButton() {
   if (buttonArmed) {
     const auto action = powerButton.update(buttonStable == LOW, buttonRaw == LOW, now);
     if (action == tracer::ButtonAction::ToggleMode) {
-      setMode(!receiveOnly);
-      saveReceiveMode(receiveOnly);
+      setMode(tracer::nextMode(operatingMode));
+      saveMode(operatingMode);
     }
     if (action == tracer::ButtonAction::Sleep) enterDeepSleep();
   }
   // Diagnostic control for the USB-connected bench test.
   while (Serial.available()) {
     const int c = Serial.read();
-    if (c == 'R') setMode(true);
-    if (c == 'T') setMode(false);
+    if (c == 'R') setMode(tracer::Mode::Panel);
+    if (c == 'T') setMode(tracer::Mode::Outlet);
   }
 }
 
@@ -322,7 +312,8 @@ void setup() {
   gpio_hold_dis(static_cast<gpio_num_t>(kNss));
   gpio_hold_dis(static_cast<gpio_num_t>(kLed));
   Serial.begin(115200);  // Never wait for a PC or USB serial session.
-  receiveOnly = loadReceiveMode();
+  operatingMode = loadMode();
+  receiveOnly = tracer::isReceive(operatingMode);
   pinMode(kModeButton, INPUT_PULLUP);
   buttonRaw = buttonStable = digitalRead(kModeButton);
   // Earlier V3 boards have a pull-up here; V3.2 uses an active-high switch.
@@ -351,7 +342,7 @@ void setup() {
   if (state != RADIOLIB_ERR_NONE) {
     char code[25];
     snprintf(code, sizeof(code), "SX1262 error %d", state);
-    renderStatus(Screen::Error, 0, 0, code);
+    renderStatus(Screen::Error, 0, code);
     Serial.println(code);
     for (;;) delay(100);
   }
@@ -362,7 +353,7 @@ void setup() {
   } else {
     nextTx = millis();
   }
-  Serial.println(receiveOnly ? "MODE RX" : "MODE TX");
+  logMode();
   Serial.printf("CircuitTracer %s Heltec V3 US915  unit=%012llX\n",
                 kFirmwareVersion,
                 static_cast<unsigned long long>(ownId));
@@ -399,8 +390,13 @@ void loop() {
     const int16_t status = radio.transmit(packet, sizeof(packet));
     if (status != RADIOLIB_ERR_NONE) Serial.printf("TX failed: %d\n", status);
     else {
-      lastBeaconSent = millis();
-      beaconFrame = (lastBeaconSent / 300) % 4;
+      const uint32_t sentAt = millis();
+      if (!beaconSent || sentAt - lastBeaconSent >= tracer::kRippleFreshMs) {
+        ripplePhase = 0;
+        lastRippleFrame = sentAt;
+      }
+      lastBeaconSent = sentAt;
+      beaconSent = true;
     }
     nextTx = now + tracer::kHeartbeatMaxMs;
   }
@@ -417,22 +413,30 @@ void loop() {
   const auto count = presence.peers(uiNow);
   const Screen screen = !receiveOnly ? Screen::Sending :
       (count ? Screen::Linked : Screen::NoLink);
-  const uint8_t animation = screen == Screen::Sending
-      ? (uiNow - lastBeaconSent < 450 ? beaconFrame : 255)
-      : static_cast<uint8_t>((uiNow / 500) % 2);
+  uint8_t animation = tracer::kRippleHidden;
+  if (screen == Screen::Sending && beaconSent && uiNow - lastBeaconSent < tracer::kRippleFreshMs) {
+    if (uiNow - lastRippleFrame >= tracer::kRippleFrameMs) {
+      // Advance one pixel rather than jumping to catch up after a radio send.
+      ripplePhase = tracer::nextRipplePhase(ripplePhase);
+      lastRippleFrame = uiNow;
+    }
+    animation = ripplePhase;
+  }
   const bool stateChanged = screen != lastScreen;
-  const bool animate = screen == Screen::NoLink && animation != lastAnimation;
-  const bool refreshRssi = screen == Screen::Linked && !kShowUnitCount &&
-      lastRssi != shownRssi && uiNow - lastUiPaint >= 500;
+  const bool refreshRssi = screen == Screen::Linked &&
+      lastRssi != shownRssi && uiNow - lastUiPaint >= 350;
   const bool blink = batteryBlink(uiNow);
   const bool refreshBattery = receiveOnly &&
       (batteryLevel != shownBatteryLevel || blink != shownBatteryBlink);
   const bool animateBeacon = screen == Screen::Sending && animation != lastAnimation;
   const uint8_t sleepTenths = powerButton.countdown(uiNow);
   const bool updateSleepCountdown = sleepTenths != shownSleepTenths;
-  if (stateChanged || animate || animateBeacon || refreshRssi || refreshBattery || updateSleepCountdown ||
-      (kShowUnitCount && count != lastPeerCount)) {
-    renderStatus(screen, animation, count, nullptr, !stateChanged && !animate, sleepTenths);
+  if (stateChanged || animateBeacon || refreshRssi || refreshBattery ||
+      updateSleepCountdown) {
+    const bool outletLayoutChanged = !receiveOnly && bool(sleepTenths) != bool(shownSleepTenths);
+    const bool footerOnly = !stateChanged && !animateBeacon && !outletLayoutChanged;
+    const bool waveOnly = animateBeacon && !stateChanged && !outletLayoutChanged && !updateSleepCountdown;
+    renderStatus(screen, animation, nullptr, footerOnly, sleepTenths, waveOnly);
     shownSleepTenths = sleepTenths;
     shownBatteryLevel = batteryLevel;
     shownBatteryBlink = blink;
@@ -448,7 +452,6 @@ void loop() {
     }
     lastScreen = screen;
     lastAnimation = animation;
-    lastPeerCount = count;
   }
   delay(2);
 }
