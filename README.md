@@ -23,6 +23,8 @@ Download one of the files below, then follow the browser flashing steps. The sam
 | [First install (.bin)](firmware/CircuitTracer-v0.1.0-Heltec-V3-US915-first-install.bin?raw=true) | `0x0` | A new board or deliberate recovery. Includes the bootloader and partition table and resets saved mode. |
 | [Update (.bin)](firmware/CircuitTracer-v0.1.0-Heltec-V3-US915-update.bin?raw=true) | `0x10000` | A board already running CircuitTracer on the same layout. Preserves saved mode if **Erase all** is off. |
 
+**Firmware licensing:** These downloads include Arduino-ESP32 under LGPL-2.1-or-later. See the [third-party notices](firmware/THIRD-PARTY-NOTICES.md) and [source and rebuild materials](firmware/REBUILD.md).
+
 Use only images marked **Heltec V3 US915**. Both units use the same firmware.
 
 ### Flash in your browser (recommended)
@@ -108,4 +110,4 @@ Serial diagnostics run at 115200 baud. `tests/presence_test.cpp` covers timeout 
 
 ## License
 
-CircuitTracer's original source code and documentation are available under the [MIT License](LICENSE). Dependencies retain their own licenses, including [RadioLib](https://github.com/jgromes/RadioLib), [U8g2 and its fonts](https://github.com/olikraus/u8g2), and [Arduino-ESP32](https://github.com/espressif/arduino-esp32). This repository's MIT license does not cover those components. Check their terms and include the required notices and materials before distributing compiled firmware.
+CircuitTracer's original source code and documentation are available under the [MIT License](LICENSE). Dependencies retain their own licenses, including [RadioLib](https://github.com/jgromes/RadioLib), [U8g2 and its fonts](https://github.com/olikraus/u8g2), and [Arduino-ESP32](https://github.com/espressif/arduino-esp32). This repository's MIT license does not cover those components. See the [firmware third-party notices](firmware/THIRD-PARTY-NOTICES.md) and [rebuild materials](firmware/REBUILD.md).
