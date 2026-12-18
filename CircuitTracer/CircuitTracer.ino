@@ -1,11 +1,15 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include <Wire.h>
+#include <driver/gpio.h>
+#include <esp_sleep.h>
+#include <nvs.h>
 #include <RadioLib.h>
 #include <U8g2lib.h>
 #include <esp_system.h>
 #include "Presence.h"
 #include "Battery.h"
+#include "PowerButton.h"
 
 // Heltec WiFi LoRa 32 V3 (MakerFocus US915 kit), not WiFi Kit 32 or V4-R8.
 constexpr int kSck = 9, kMiso = 11, kMosi = 10, kNss = 8;
@@ -28,6 +32,9 @@ bool listenOk = false;
 bool receiveOnly = false;
 bool buttonRaw = HIGH, buttonStable = HIGH;
 uint32_t buttonChangedAt = 0;
+tracer::PowerButton powerButton;
+bool buttonArmed = false;
+uint8_t shownSleepTenths = 0;
 enum class Screen : uint8_t { Boot, Sending, Linked, NoLink, Error };
 Screen lastScreen = Screen::Boot;
 uint8_t lastAnimation = 255;
@@ -70,7 +77,8 @@ bool batteryBlink(uint32_t now) { return batteryLevel == 0 && ((now / 500) % 2);
 void IRAM_ATTR onRadioInterrupt() { rxReady = true; }
 
 void renderStatus(Screen screen, uint8_t animation = 0, size_t peers = 0,
-                  const char* error = nullptr, bool footerOnly = false) {
+                  const char* error = nullptr, bool footerOnly = false,
+                  uint8_t sleepTenths = 0) {
   const bool linked = screen == Screen::Linked;
   digitalWrite(kLed, linked ? HIGH : LOW);
   oled.clearBuffer();
@@ -158,6 +166,15 @@ void renderStatus(Screen screen, uint8_t animation = 0, size_t peers = 0,
     oled.drawBox(125, 55, 2, 4);
     for (int i = 0; i < batteryLevel; ++i) oled.drawBox(109 + 5 * i, 54, 4, 6);
   }
+  if (sleepTenths) {
+    char label[24];
+    snprintf(label, sizeof(label), "POWER DOWN IN %u.%u",
+             static_cast<unsigned>(sleepTenths / 10), static_cast<unsigned>(sleepTenths % 10));
+    oled.setDrawColor(0);
+    oled.drawBox(0, 49, 128, 15);
+    oled.setDrawColor(1);
+    oled.drawStr((128 - oled.getStrWidth(label)) / 2, 60, label);
+  }
   const uint32_t displayStart = micros();
   if (footerOnly) oled.updateDisplayArea(0, 6, 16, 2);
   else oled.sendBuffer();
@@ -172,6 +189,29 @@ void restartReceive() {
   const int16_t state = radio.startReceive();
   listenOk = state == RADIOLIB_ERR_NONE;
   if (!listenOk) Serial.printf("RX startup failed: %d\n", state);
+}
+
+bool loadReceiveMode() {
+  nvs_handle_t handle;
+  if (nvs_open("ct_role", NVS_READONLY, &handle) != ESP_OK) return false;
+  uint8_t saved = 0;
+  const auto status = nvs_get_u8(handle, "receive", &saved);
+  nvs_close(handle);
+  return status == ESP_OK && saved == 1;
+}
+
+void saveReceiveMode(bool rx) {
+  nvs_handle_t handle;
+  esp_err_t status = nvs_open("ct_role", NVS_READWRITE, &handle);
+  if (status == ESP_OK) {
+    uint8_t saved = 0;
+    if (nvs_get_u8(handle, "receive", &saved) != ESP_OK || saved != uint8_t(rx)) {
+      status = nvs_set_u8(handle, "receive", uint8_t(rx));
+      if (status == ESP_OK) status = nvs_commit(handle);
+    }
+    nvs_close(handle);
+  }
+  if (status != ESP_OK) Serial.printf("Mode save failed: %d\n", static_cast<int>(status));
 }
 
 void setMode(bool rx) {
@@ -196,6 +236,30 @@ void setMode(bool rx) {
   Serial.println(rx ? "MODE RX" : "MODE TX");
 }
 
+void enterDeepSleep() {
+  const int16_t status = radio.sleep(false);
+  if (status != RADIOLIB_ERR_NONE) Serial.printf("Radio sleep failed: %d\n", status);
+  oled.setPowerSave(1);
+  Wire.end();
+  pinMode(17, INPUT);  // Do not backfeed the unpowered OLED through I2C.
+  pinMode(18, INPUT);
+  pinMode(21, INPUT);
+  pinMode(kNss, OUTPUT);
+  digitalWrite(kNss, HIGH);  // Keep the sleeping SX1262 deselected.
+  digitalWrite(kAdcCtrl, adcActiveHigh ? LOW : HIGH);
+  digitalWrite(kLed, LOW);
+  digitalWrite(kVext, HIGH);  // Cut the OLED rail.
+  gpio_hold_en(static_cast<gpio_num_t>(kAdcCtrl));
+  gpio_hold_en(static_cast<gpio_num_t>(kVext));
+  gpio_hold_en(static_cast<gpio_num_t>(kNss));
+  gpio_hold_en(static_cast<gpio_num_t>(kLed));
+  gpio_deep_sleep_hold_en();
+  Serial.println("SLEEP");
+  Serial.flush();
+  // No periodic wakeup: the physical RESET button restarts the board.
+  esp_deep_sleep_start();
+}
+
 void readModeButton() {
   const bool sample = digitalRead(kModeButton);
   const uint32_t now = millis();
@@ -205,7 +269,15 @@ void readModeButton() {
   }
   if (buttonRaw != buttonStable && now - buttonChangedAt >= 30) {
     buttonStable = buttonRaw;
-    if (buttonStable == LOW) setMode(!receiveOnly);
+  }
+  if (!buttonArmed && buttonStable == HIGH) buttonArmed = true;
+  if (buttonArmed) {
+    const auto action = powerButton.update(buttonStable == LOW, buttonRaw == LOW, now);
+    if (action == tracer::ButtonAction::ToggleMode) {
+      setMode(!receiveOnly);
+      saveReceiveMode(receiveOnly);
+    }
+    if (action == tracer::ButtonAction::Sleep) enterDeepSleep();
   }
   // Diagnostic control for the USB-connected bench test.
   while (Serial.available()) {
@@ -216,7 +288,13 @@ void readModeButton() {
 }
 
 void setup() {
+  gpio_deep_sleep_hold_dis();
+  gpio_hold_dis(static_cast<gpio_num_t>(kAdcCtrl));
+  gpio_hold_dis(static_cast<gpio_num_t>(kVext));
+  gpio_hold_dis(static_cast<gpio_num_t>(kNss));
+  gpio_hold_dis(static_cast<gpio_num_t>(kLed));
   Serial.begin(115200);  // Never wait for a PC or USB serial session.
+  receiveOnly = loadReceiveMode();
   pinMode(kModeButton, INPUT_PULLUP);
   buttonRaw = buttonStable = digitalRead(kModeButton);
   // Earlier V3 boards have a pull-up here; V3.2 uses an active-high switch.
@@ -251,8 +329,13 @@ void setup() {
   }
   renderStatus(Screen::Boot, 2);
   radio.setDio1Action(onRadioInterrupt);
-  nextTx = millis();
-  Serial.println("MODE TX");
+  if (receiveOnly) {
+    lastBatteryStart = millis() - kBatteryPeriodMs;
+    restartReceive();
+  } else {
+    nextTx = millis();
+  }
+  Serial.println(receiveOnly ? "MODE RX" : "MODE TX");
   Serial.printf("CircuitTracer Heltec V3 US915  unit=%012llX\n",
                 static_cast<unsigned long long>(ownId));
 }
@@ -309,9 +392,12 @@ void loop() {
   const bool refreshBattery = receiveOnly &&
       (batteryLevel != shownBatteryLevel || blink != shownBatteryBlink);
   const bool animateBeacon = screen == Screen::Sending && animation != lastAnimation;
-  if (stateChanged || animate || animateBeacon || refreshRssi || refreshBattery ||
+  const uint8_t sleepTenths = powerButton.countdown(uiNow);
+  const bool updateSleepCountdown = sleepTenths != shownSleepTenths;
+  if (stateChanged || animate || animateBeacon || refreshRssi || refreshBattery || updateSleepCountdown ||
       (kShowUnitCount && count != lastPeerCount)) {
-    renderStatus(screen, animation, count, nullptr, !stateChanged && !animate);
+    renderStatus(screen, animation, count, nullptr, !stateChanged && !animate, sleepTenths);
+    shownSleepTenths = sleepTenths;
     shownBatteryLevel = batteryLevel;
     shownBatteryBlink = blink;
     shownRssi = lastRssi;

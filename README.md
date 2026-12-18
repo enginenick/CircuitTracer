@@ -14,12 +14,16 @@ CircuitTracer helps one person find the breaker that feeds a distant outlet. Plu
 
 ## Use it
 
-1. **Outlet:** Plug the battery-free board into the outlet through its USB wall adapter. It starts in **OUTLET SIDE (TX)** and displays **SIGNAL ON** with expanding radio waves after successful sends.
-2. **Panel:** Power the portable board. Once it has started, short-press **PRG** to switch it to **PANEL SIDE (RX)**. Press again to return to TX. Both boards run identical firmware and start in TX after every reset or power cycle. Don’t hold PRG during startup unless you intend to enter the bootloader.
+1. **Outlet:** Plug the battery-free board into the outlet through its USB wall adapter. Leave it in **OUTLET SIDE (TX)**, where it displays **SIGNAL ON** with expanding radio waves after successful sends.
+2. **Panel:** Power the portable board. If it is in TX, tap and release **PRG** to select **PANEL SIDE (RX)**. Tap and release again to return to TX. Both boards run identical firmware. A fresh unit defaults to TX; later it remembers the last mode selected with the button. Don’t hold PRG during startup unless you intend to enter the bootloader.
 3. **Check the path:** At the panel, verify that **REMOTE ON** stays steady before mapping a breaker. The footer shows received signal strength in dBm. **NO SIGNAL** pulses the entire status row and labels any retained reading **Last**. If the display toggles while the outlet still has power, improve placement or use a different tracing method.
 4. **Use one transmitter at a time.** The receiver accepts any compatible CircuitTracer beacon; units aren’t individually paired. Keep other CircuitTracer transmitters off during a test.
 
 The current source includes an estimated battery icon in the lower right in RX mode. It shows three fill levels and blinks when the measured voltage is low. It’s a rough indication for battery-only use, not a percentage or charging indicator. The battery display build still needs a check on physical hardware.
+
+## Power down the battery-powered box
+
+Tap **PRG** to switch modes. Hold **PRG** for five seconds to sleep. After one second the footer shows **POWER DOWN IN 4.0** and counts down in tenths; release early to cancel without changing modes. The radio, display, and processor sleep when the countdown finishes. Tap **RESET** to wake the board in its last saved mode. Sleep is not a physical battery disconnect; measure the finished unit before relying on long storage time.
 
 ## Build and flash
 
@@ -39,7 +43,7 @@ The TX board sends a short raw LoRa beacon about every **150 ms**. The RX board 
 
 In ten close-range bench trials with the one-way radio firmware, holding the transmitter in reset produced **NO SIGNAL in 0.47–0.59 seconds**; releasing reset produced **REMOTE ON in 0.71–0.73 seconds**. Both role assignments were tested, with zero false drops over two minutes. These results measure reset and radio behavior, not USB charger startup or a guaranteed range. Test your own path through the building.
 
-Serial diagnostics run at 115200 baud. `tests/presence_test.cpp` covers timeout and battery thresholds. With both USB serial ports available, `python tests/bench_oneway.py PORT1 PORT2` runs the timing test using [pySerial](https://github.com/pyserial/pyserial). It changes roles over USB using `T` and `R`, so it doesn’t exercise the physical PRG button.
+Serial diagnostics run at 115200 baud. `tests/presence_test.cpp` covers timeout and battery thresholds. Set both units to TX using the physical button before running the bench script so either can restart in TX. Serial test commands do not save the mode. With both USB serial ports available, `python tests/bench_oneway.py PORT1 PORT2` runs the timing test using [pySerial](https://github.com/pyserial/pyserial). It changes roles over USB using `T` and `R`, so it doesn’t exercise the physical PRG button.
 
 ## License
 

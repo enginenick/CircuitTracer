@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include "../CircuitTracer/Presence.h"
 #include "../CircuitTracer/Battery.h"
+#include "../CircuitTracer/PowerButton.h"
 using namespace tracer;
 
 int main() {
@@ -48,5 +49,21 @@ int main() {
   assert(panel.peers(lostAt) == 0);
   panel.observe(decode(b, sizeof(b)), local, lostAt + 200);
   assert(panel.peers(lostAt + 200) == 1);
+  PowerButton gesture;
+  assert(gesture.update(true, true, 100) == ButtonAction::None);
+  assert(gesture.update(false, false, 180) == ButtonAction::ToggleMode);
+  assert(gesture.update(true, true, 500) == ButtonAction::None);
+  assert(gesture.countdown(1499) == 0 && gesture.countdown(1500) == 40 && gesture.countdown(1600) == 39);
+  assert(gesture.countdown(2500) == 30 && gesture.countdown(3500) == 20 && gesture.countdown(4500) == 10 && gesture.countdown(5499) == 1);
+  assert(gesture.update(false, false, 5499) == ButtonAction::None);
+  assert(gesture.countdown(5500) == 0);
+  assert(gesture.update(true, true, 7000) == ButtonAction::None);
+  assert(gesture.update(true, false, 12000) == ButtonAction::None);
+  assert(gesture.update(false, false, 12030) == ButtonAction::None);
+  assert(gesture.update(true, true, UINT32_MAX - 999) == ButtonAction::None);
+  assert(gesture.countdown(0) == 40);
+  assert(gesture.update(true, true, 3999) == ButtonAction::None);
+  assert(gesture.update(true, true, 4000) == ButtonAction::Sleep);
+  assert(gesture.update(true, true, 4100) == ButtonAction::None);
   return 0;
 }
