@@ -20,6 +20,21 @@ constexpr uint8_t kSpreadingFactor = 9;
 constexpr int8_t kTxPowerDbm = 10;  // Do not increase without checking regional limits.
 constexpr bool kShowUnitCount = false;  // Optional: display 1 + directly heard peers.
 constexpr bool kLogPackets = false;
+constexpr char kFirmwareVersion[] = "v0.1.0";
+constexpr uint8_t kBootLogo[] PROGMEM = {
+    0x00, 0x00, 0x00, 0x80, 0x01, 0x00, 0x7f, 0x00, 0x80, 0x03, 0x80, 0x3f, 0x00, 0x00, 0x03,
+    0xc0, 0x1f, 0x00, 0x10, 0x06, 0xc0, 0x1f, 0x00, 0x38, 0x04, 0xe0, 0x0f, 0x00, 0x30, 0x0c,
+    0xf0, 0x0f, 0x00, 0x60, 0x0c, 0xf0, 0x07, 0x00, 0x63, 0x18, 0xf8, 0x03, 0x00, 0xc3, 0x18,
+    0xf8, 0xff, 0x00, 0xc6, 0x18, 0xfc, 0x7f, 0x00, 0xc6, 0x10, 0xfe, 0x3f, 0x00, 0x84, 0x10,
+    0x80, 0x1f, 0x00, 0x84, 0x10, 0x80, 0x0f, 0x00, 0x84, 0x10, 0xc0, 0x07, 0x00, 0xc6, 0x10,
+    0xc0, 0x03, 0x00, 0xc6, 0x18, 0xc0, 0x03, 0x00, 0xc3, 0x18, 0xe0, 0x01, 0x00, 0x63, 0x18,
+    0xe0, 0x00, 0x00, 0x60, 0x0c, 0x60, 0x00, 0x00, 0x30, 0x0c, 0x20, 0x00, 0x00, 0x38, 0x04,
+    0x10, 0x00, 0x00, 0x10, 0x06, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x80, 0x03
+};
+static_assert(sizeof(kBootLogo) == 40 * 24 / 8);
+constexpr uint32_t kBootSplashMs = 1500;
+uint32_t bootSplashSince = 0;
+bool bootSplashActive = true;
 
 SX1262 radio = new Module(kNss, kDio1, kReset, kBusy);
 U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled(U8G2_R0, 21, 18, 17);
@@ -82,6 +97,16 @@ void renderStatus(Screen screen, uint8_t animation = 0, size_t peers = 0,
   const bool linked = screen == Screen::Linked;
   digitalWrite(kLed, linked ? HIGH : LOW);
   oled.clearBuffer();
+  if (screen == Screen::Boot) {
+    oled.drawXBMP(44, 5, 40, 24, kBootLogo);
+    oled.setFont(u8g2_font_helvB14_tr);
+    const char* name = "CircuitTracer";
+    oled.drawStr((128 - oled.getStrWidth(name)) / 2, 43, name);
+    oled.setFont(u8g2_font_6x12_tr);
+    oled.drawStr((128 - oled.getStrWidth(kFirmwareVersion)) / 2, 59, kFirmwareVersion);
+    oled.sendBuffer();
+    return;
+  }
 
   oled.drawBox(0, 0, 128, 13);
   oled.setDrawColor(0);
@@ -91,8 +116,8 @@ void renderStatus(Screen screen, uint8_t animation = 0, size_t peers = 0,
   oled.setDrawColor(1);
 
   oled.setFont(u8g2_font_helvB14_tr);
-  const char* headline = "STARTING";
-  const char* footer = "Radio initialization";
+  const char* headline = "CircuitTracer";
+  const char* footer = kFirmwareVersion;
   char count[24];
   switch (screen) {
     case Screen::Boot:
@@ -149,10 +174,13 @@ void renderStatus(Screen screen, uint8_t animation = 0, size_t peers = 0,
 
   oled.drawHLine(3, 47, 122);
   oled.setFont(u8g2_font_6x12_tr);
-  oled.drawStr(4, 60, footer);
-  if (screen == Screen::Boot) {
-    oled.drawFrame(94, 53, 31, 7);
-    oled.drawBox(96, 55, (animation + 1) * 9, 3);
+  if (screen == Screen::Linked && !kShowUnitCount) {
+    oled.drawDisc(11, 62, 1);
+    oled.drawCircle(11, 62, 4, U8G2_DRAW_UPPER_LEFT | U8G2_DRAW_UPPER_RIGHT);
+    oled.drawCircle(11, 62, 7, U8G2_DRAW_UPPER_LEFT | U8G2_DRAW_UPPER_RIGHT);
+    oled.drawStr(22, 60, footer);
+  } else {
+    oled.drawStr(4, 60, footer);
   }
   if (screen == Screen::Sending && animation < 4) {
     oled.drawDisc(64, 61, 1);
@@ -179,7 +207,7 @@ void renderStatus(Screen screen, uint8_t animation = 0, size_t peers = 0,
   if (footerOnly) oled.updateDisplayArea(0, 6, 16, 2);
   else oled.sendBuffer();
   const uint32_t displayMicros = micros() - displayStart;
-  if (screen == Screen::Boot || displayMicros > 80000) {
+  if (displayMicros > 80000) {
     Serial.printf("OLED update: %lu us\n", static_cast<unsigned long>(displayMicros));
   }
 }
@@ -311,11 +339,11 @@ void setup() {
   oled.setBusClock(400000);
   oled.begin();
   renderStatus(Screen::Boot);
+  bootSplashSince = millis();
 
   ownId = ESP.getEfuseMac() & tracer::kIdMask;
   tracer::encode(ownId, packet);
   SPI.begin(kSck, kMiso, kMosi, kNss);
-  renderStatus(Screen::Boot, 1);
   // Private sync word, CR 4/5, 8-symbol preamble, V3 1.8 V radio TCXO.
   const int16_t state = radio.begin(kFrequencyMhz, kBandwidthKhz, kSpreadingFactor,
                                    5, RADIOLIB_SX126X_SYNC_WORD_PRIVATE,
@@ -327,7 +355,6 @@ void setup() {
     Serial.println(code);
     for (;;) delay(100);
   }
-  renderStatus(Screen::Boot, 2);
   radio.setDio1Action(onRadioInterrupt);
   if (receiveOnly) {
     lastBatteryStart = millis() - kBatteryPeriodMs;
@@ -336,7 +363,8 @@ void setup() {
     nextTx = millis();
   }
   Serial.println(receiveOnly ? "MODE RX" : "MODE TX");
-  Serial.printf("CircuitTracer Heltec V3 US915  unit=%012llX\n",
+  Serial.printf("CircuitTracer %s Heltec V3 US915  unit=%012llX\n",
+                kFirmwareVersion,
                 static_cast<unsigned long long>(ownId));
 }
 
@@ -378,6 +406,14 @@ void loop() {
   }
 
   const uint32_t uiNow = millis();
+  // Draw the boot title once. Process TX/RX above before considering this display hold.
+  if (bootSplashActive) {
+    if (uiNow - bootSplashSince < kBootSplashMs) {
+      delay(2);
+      return;
+    }
+    bootSplashActive = false;
+  }
   const auto count = presence.peers(uiNow);
   const Screen screen = !receiveOnly ? Screen::Sending :
       (count ? Screen::Linked : Screen::NoLink);

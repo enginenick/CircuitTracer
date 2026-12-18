@@ -53,17 +53,17 @@ int main() {
   assert(gesture.update(true, true, 100) == ButtonAction::None);
   assert(gesture.update(false, false, 180) == ButtonAction::ToggleMode);
   assert(gesture.update(true, true, 500) == ButtonAction::None);
-  assert(gesture.countdown(1499) == 0 && gesture.countdown(1500) == 40 && gesture.countdown(1600) == 39);
-  assert(gesture.countdown(2500) == 30 && gesture.countdown(3500) == 20 && gesture.countdown(4500) == 10 && gesture.countdown(5499) == 1);
-  assert(gesture.update(false, false, 5499) == ButtonAction::None);
-  assert(gesture.countdown(5500) == 0);
+  assert(gesture.countdown(1499) == 0 && gesture.countdown(1500) == 30 && gesture.countdown(1600) == 29);
+  assert(gesture.countdown(2500) == 20 && gesture.countdown(3500) == 10 && gesture.countdown(4499) == 1 && gesture.countdown(4500) == 0);
+  assert(gesture.update(false, false, 4499) == ButtonAction::None);
+  assert(gesture.countdown(4500) == 0);
   assert(gesture.update(true, true, 7000) == ButtonAction::None);
-  assert(gesture.update(true, false, 12000) == ButtonAction::None);
-  assert(gesture.update(false, false, 12030) == ButtonAction::None);
+  assert(gesture.update(true, false, 11000) == ButtonAction::None);
+  assert(gesture.update(false, false, 11030) == ButtonAction::None);
   assert(gesture.update(true, true, UINT32_MAX - 999) == ButtonAction::None);
-  assert(gesture.countdown(0) == 40);
-  assert(gesture.update(true, true, 3999) == ButtonAction::None);
-  assert(gesture.update(true, true, 4000) == ButtonAction::Sleep);
-  assert(gesture.update(true, true, 4100) == ButtonAction::None);
+  assert(gesture.countdown(0) == 30);
+  assert(gesture.update(true, true, 2999) == ButtonAction::None);
+  assert(gesture.update(true, true, 3000) == ButtonAction::Sleep);
+  assert(gesture.update(true, true, 3100) == ButtonAction::None);
   return 0;
 }

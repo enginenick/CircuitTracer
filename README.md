@@ -6,11 +6,54 @@ CircuitTracer helps one person find the breaker that feeds a distant outlet. Plu
 
 > **CircuitTracer is a circuit-mapping aid, not a voltage tester.** NO SIGNAL means the receiver stopped hearing the transmitter. The outlet may still be live if the radio link fails. Use a properly rated voltage tester at the point of work before touching wiring.
 
+[Illustrated Quick Start (PDF)](CircuitTracer-Quick-Start.pdf)
+
 ## What you need
 
 - Two [Heltec WiFi LoRa 32 V3](https://heltec.org/project/wifi-lora-32-v3) boards in the **US 902–928 MHz** variant, each with a matching LoRa antenna. This build is not for the WiFi Kit 32, Heltec V4, or another RF band.
 - A USB wall adapter for the outlet board and a compatible single-cell LiPo or USB power bank for the panel board. The **outlet board must not have a backup battery**; it must stop transmitting when the outlet loses power.
 - A data-capable USB cable to flash the boards. Attach the LoRa antennas before powering them.
+
+## Getting started: install without building
+
+Download one of the files below, then follow the browser flashing steps. The same files are in the `firmware/` folder if you clone the repo or download its ZIP.
+
+| Image | Address | Use it for |
+| --- | --- | --- |
+| [First install (.bin)](firmware/CircuitTracer-v0.1.0-Heltec-V3-US915-first-install.bin?raw=true) | `0x0` | A new board or deliberate recovery. Includes the bootloader and partition table and resets saved mode. |
+| [Update (.bin)](firmware/CircuitTracer-v0.1.0-Heltec-V3-US915-update.bin?raw=true) | `0x10000` | A board already running CircuitTracer on the same layout. Preserves saved mode if **Erase all** is off. |
+
+Use only images marked **Heltec V3 US915**. Both units use the same firmware.
+
+### Flash in your browser (recommended)
+
+1. On a computer, open [Espressif's web flasher](https://espressif.github.io/esptool-js/) in desktop Chrome or Edge. No Python, VS Code, or compiler is required.
+2. Attach the LoRa antenna and connect **one** board with a USB data cable. Close any serial monitor that might be using its port. Click **Connect** and select the board's Silicon Labs CP210x port (`COM…` on Windows).
+3. In the flash table, use **one row**. Select the binary and enter its address from the table above. Leave **Erase all** unchecked and flash mode, frequency, and size at **Keep** if offered. Click **Program** and wait for it to finish and verify.
+4. Disconnect from the flasher, then tap **RST** if the board does not reboot. The `CircuitTracer` splash shows the firmware version. Disconnect the first board and repeat with the second.
+
+**No port on Windows?** Try another USB data cable or port. If the board still does not show up, install the [Silicon Labs CP210x driver](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers?tab=downloads). **Port appears but it won't connect?** Hold **PRG**, tap **RST**, release **PRG**, and retry.
+
+### Command-line fallback
+
+If your browser does not support USB serial, install [Espressif esptool](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/installation.html). With Python installed, run the following from the download folder. Replace `COM7` with your port and use only the command for your chosen image:
+
+```powershell
+py -m pip install "esptool>=5,<6"
+```
+
+**First install (resets the saved role):**
+
+```powershell
+py -m esptool --chip esp32s3 --port COM7 write-flash 0x0 CircuitTracer-v0.1.0-Heltec-V3-US915-first-install.bin
+```
+
+**Update an existing CircuitTracer (keeps the saved role):**
+
+```powershell
+py -m esptool --chip esp32s3 --port COM7 write-flash 0x10000 CircuitTracer-v0.1.0-Heltec-V3-US915-update.bin
+```
+
 
 ## Use it
 
@@ -19,15 +62,23 @@ CircuitTracer helps one person find the breaker that feeds a distant outlet. Plu
 3. **Check the path:** At the panel, verify that **REMOTE ON** stays steady before mapping a breaker. The footer shows received signal strength in dBm. **NO SIGNAL** pulses the entire status row and labels any retained reading **Last**. If the display toggles while the outlet still has power, improve placement or use a different tracing method.
 4. **Use one transmitter at a time.** The receiver accepts any compatible CircuitTracer beacon; units aren’t individually paired. Keep other CircuitTracer transmitters off during a test.
 
-The current source includes an estimated battery icon in the lower right in RX mode. It shows three fill levels and blinks when the measured voltage is low. It’s a rough indication for battery-only use, not a percentage or charging indicator. The battery display build still needs a check on physical hardware.
+The current source includes an estimated battery icon in the lower right in RX mode. It shows three fill levels and blinks when the measured voltage is low. It’s a rough indication for battery-only use, not a percentage or charging indicator.
+
+The startup logo stays on screen for about 1.5 seconds while the radio sends or listens. The live TX or RX display follows automatically.
 
 ## Power down the battery-powered box
 
-Tap **PRG** to switch modes. Hold **PRG** for five seconds to sleep. After one second the footer shows **POWER DOWN IN 4.0** and counts down in tenths; release early to cancel without changing modes. The radio, display, and processor sleep when the countdown finishes. Tap **RESET** to wake the board in its last saved mode. Sleep is not a physical battery disconnect; measure the finished unit before relying on long storage time.
+Tap **PRG** to switch modes. Hold **PRG** for four seconds total to sleep. After one second the footer shows **POWER DOWN IN 3.0** and counts down in tenths; release early to cancel without changing modes. The radio, display, and processor sleep when the countdown finishes. Tap **RESET** to wake the board in its last saved mode. Sleep is not a physical battery disconnect; measure the finished unit before relying on long storage time.
 
-## Build and flash
+## Build and modify from source
 
-Open the project folder in PlatformIO and select the `heltec-v3-us915` environment, or run these commands from the project directory with PlatformIO Core installed:
+Skip this section if you only want to use a prebuilt image.
+
+1. Clone the repository or download and unzip it using **Code → Download ZIP**. Install [VS Code and its PlatformIO IDE extension](https://docs.platformio.org/en/latest/integration/ide/vscode.html). There is no separate PlatformIO Core installation for the extension.
+2. Open the folder containing `platformio.ini`, not the inner `CircuitTracer` source folder. In the PlatformIO sidebar choose **Project Tasks → heltec-v3-us915 → General → Build**. The first build can take several minutes while it downloads the toolchain and libraries. Wait for **SUCCESS**.
+3. Connect one board at a time and choose **Upload** under the same environment. If auto-upload fails, use the port and bootloader troubleshooting in the [browser flashing section](#flash-in-your-browser-recommended).
+
+Or run these commands from the project directory if you already have PlatformIO Core:
 
 ```sh
 pio run -e heltec-v3-us915
@@ -35,7 +86,17 @@ pio device list
 pio run -e heltec-v3-us915 -t upload --upload-port PORT
 ```
 
-Replace `PORT` with the detected port, such as `COM7` on Windows. Flash the same build to each board. Start with one connected at a time; some CP210x adapters ship with matching USB serial strings and may appear as one port when connected together. If automatic upload won’t enter the bootloader, hold **PRG**, tap **RST**, then release **PRG** and retry.
+Replace `PORT` with the detected port, such as `COM7` on Windows. The compiled `firmware.bin` is the application only, not a complete first-install image. Use the same build on both boards.
+
+**Where to make changes:** `CircuitTracer/CircuitTracer.ino` contains the display, transmit/receive logic, splash and firmware version. `CircuitTracer/PowerButton.h` handles the button and sleep timing; `CircuitTracer/Presence.h` controls beacon timeout. `platformio.ini` pins the board environment and library versions. After a change, re-run the host tests and do the unplug/replug test on both units.
+
+```sh
+g++ -std=c++17 -Wall -Wextra tests/presence_test.cpp -o presence_test
+./presence_test
+```
+
+**Certificate error during dependency download?** Keep certificate verification on. On a trusted Windows network, using the Windows trust store instead of Python's bundled roots can fix this. See the [Windows troubleshooting guide](https://docs.platformio.org/en/latest/faq/troubleshooting.html) or consult your network administrator if the certificate is unexpected.
+
 
 ## How it works and what’s tested
 

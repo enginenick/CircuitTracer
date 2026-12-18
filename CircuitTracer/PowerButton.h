@@ -7,7 +7,7 @@ enum class ButtonAction : uint8_t { None, ToggleMode, Sleep };
 class PowerButton {
  public:
   static constexpr uint32_t kCountdownStartMs = 1000;
-  static constexpr uint32_t kSleepHoldMs = 5000;
+  static constexpr uint32_t kSleepHoldMs = 4000;
 
   // pressed is debounced. A raw release can cancel sleep immediately, before
   // the release debounce completes.
