@@ -1,0 +1,8 @@
+.pio/
+.pio-core/
+.venv/
+out/
+.arduino-cli-data/
+.arduino-cli-downloads/
+.arduino-cli-user/
+.vscode/
