@@ -6,7 +6,7 @@ CircuitTracer helps one person find the breaker that feeds a distant outlet. Plu
 
 > **CircuitTracer is a circuit-mapping aid, not a voltage tester.** **OFF** means the receiver is not hearing the transmitter. The outlet may still be live if the radio link fails. Use a properly rated voltage tester at the point of work before touching wiring.
 
-[Watch the 22-second demo on YouTube](https://youtube.com/shorts/AIl0L8CYd9E)
+[Watch the 22-second demo on YouTube](https://youtube.com/shorts/1JTXg0pHDUA?feature=share)
 
 [Illustrated Quick Start (PDF)](CircuitTracer-Quick-Start.pdf)
 
@@ -20,12 +20,12 @@ CircuitTracer helps one person find the breaker that feeds a distant outlet. Plu
 
 Download one of the files below, then follow the browser flashing steps. The same files are in the `firmware/` folder if you clone the repo or download its ZIP.
 
-**Display versions:** The downloadable v0.1.0 firmware uses the original labels: **REMOTE ON** means **ON**, and **NO SIGNAL** means **OFF**. The current source and illustrated Quick Start use the simpler screens described under [Use it](#use-it).
+**Display versions:** The v0.2.0 downloads below match the illustrated Quick Start. The older v0.1.0 files are kept in the firmware folder for reference. In that older version, **REMOTE ON** means **ON** and **NO SIGNAL** means **OFF**.
 
 | Image | Address | Use it for |
 | --- | --- | --- |
-| [First install (.bin)](firmware/CircuitTracer-v0.1.0-Heltec-V3-US915-first-install.bin?raw=true) | `0x0` | A new board or deliberate recovery. Includes the bootloader and partition table and resets saved mode. |
-| [Update (.bin)](firmware/CircuitTracer-v0.1.0-Heltec-V3-US915-update.bin?raw=true) | `0x10000` | A board already running CircuitTracer on the same layout. Preserves saved mode if **Erase all** is off. |
+| [First install (.bin)](firmware/CircuitTracer-v0.2.0-Heltec-V3-US915-first-install.bin?raw=true) | `0x0` | A new board or deliberate recovery. Includes the bootloader and partition table and resets saved mode. |
+| [Update (.bin)](firmware/CircuitTracer-v0.2.0-Heltec-V3-US915-update.bin?raw=true) | `0x10000` | A board already running CircuitTracer on the same layout. Preserves saved mode if **Erase all** is off. |
 
 **Firmware licensing:** These downloads include Arduino-ESP32 under LGPL-2.1-or-later. See the [third-party notices](firmware/THIRD-PARTY-NOTICES.md) and [source and rebuild materials](firmware/REBUILD.md).
 
@@ -51,13 +51,13 @@ py -m pip install "esptool>=5,<6"
 **First install (resets the saved role):**
 
 ```powershell
-py -m esptool --chip esp32s3 --port COM7 write-flash 0x0 CircuitTracer-v0.1.0-Heltec-V3-US915-first-install.bin
+py -m esptool --chip esp32s3 --port COM7 write-flash 0x0 CircuitTracer-v0.2.0-Heltec-V3-US915-first-install.bin
 ```
 
 **Update an existing CircuitTracer (keeps the saved role):**
 
 ```powershell
-py -m esptool --chip esp32s3 --port COM7 write-flash 0x10000 CircuitTracer-v0.1.0-Heltec-V3-US915-update.bin
+py -m esptool --chip esp32s3 --port COM7 write-flash 0x10000 CircuitTracer-v0.2.0-Heltec-V3-US915-update.bin
 ```
 
 
