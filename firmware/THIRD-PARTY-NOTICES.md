@@ -1,6 +1,6 @@
 # Third-party notices for CircuitTracer firmware
 
-These notices apply to the two v0.2.0 flash images in this directory. CircuitTracer's original work remains under its [MIT license](../LICENSE). Bundled components remain under their respective licenses. Recipients may modify the firmware for their own use and reverse engineer it for debugging those modifications.
+These notices apply to the v0.2.0 firmware distributed from this directory. CircuitTracer's original work remains under its [MIT license](../LICENSE). Bundled components remain under their respective licenses. Recipients may modify the firmware for their own use and reverse engineer it for debugging those modifications.
 
 ## Arduino and the display/radio libraries
 

@@ -18,48 +18,29 @@ CircuitTracer helps one person find the breaker that feeds a distant outlet. Plu
 
 ## Getting started: install without building
 
-Download one of the files below, then follow the browser flashing steps. The same files are in the `firmware/` folder if you clone the repo or download its ZIP.
+[Download CircuitTracer v0.2.0 firmware (.bin)](firmware/CircuitTracer-v0.2.0-Heltec-V3-US915.bin?raw=true)
 
-The **v0.2.0** downloads below match the illustrated Quick Start.
+Use this same **Heltec V3 US915** file for both units, for a new install or an update. Always flash it at **`0x0`**. Flashing can reset the saved role to outlet mode; tap **PRG** on the panel unit if it comes up showing the outlet icon.
 
-| Image | Address | Use it for |
-| --- | --- | --- |
-| [First install (.bin)](firmware/CircuitTracer-v0.2.0-Heltec-V3-US915-first-install.bin?raw=true) | `0x0` | A new board or deliberate recovery. Includes the bootloader and partition table and resets saved mode. |
-| [Update (.bin)](firmware/CircuitTracer-v0.2.0-Heltec-V3-US915-update.bin?raw=true) | `0x10000` | A board already running CircuitTracer on the same layout. Preserves saved mode if **Erase all** is off. |
-
-**Firmware licensing:** These downloads include Arduino-ESP32 under LGPL-2.1-or-later. See the [third-party notices](firmware/THIRD-PARTY-NOTICES.md) and [source and rebuild materials](firmware/REBUILD.md).
-
-Use only images marked **Heltec V3 US915**. Both units use the same firmware.
+**Firmware licensing:** This download includes Arduino-ESP32 under LGPL-2.1-or-later. See the [third-party notices](firmware/THIRD-PARTY-NOTICES.md) and [source and rebuild materials](firmware/REBUILD.md).
 
 ### Flash in your browser (recommended)
 
-1. On a computer, open [Espressif's web flasher](https://espressif.github.io/esptool-js/) in desktop Chrome or Edge. No Python, VS Code, or compiler is required.
-2. Attach the LoRa antenna and connect **one** board with a USB data cable. Close any serial monitor that might be using its port. Click **Connect** and select the board's Silicon Labs CP210x port (`COM…` on Windows).
-3. In the flash table, use **one row**. Select the binary and enter its address from the table above. Leave **Erase all** unchecked and flash mode, frequency, and size at **Keep** if offered. Click **Program** and wait for it to finish and verify.
-4. Disconnect from the flasher, then tap **RST** if the board does not reboot. The `CircuitTracer` splash shows the firmware version. Disconnect the first board and repeat with the second.
+1. Open [Espressif's web flasher](https://espressif.github.io/esptool-js/) in desktop Chrome or Edge. If the page can't be reached, try [Adafruit's web flasher](https://adafruit.github.io/Adafruit_WebSerial_ESPTool/). No Python, VS Code, or compiler is required.
+2. Attach the LoRa antenna and connect **one** board with a USB data cable. Close any serial monitor that might be using its port. Click **Connect** and select the board's Silicon Labs CP210x port (`COM` on Windows).
+3. **IMPORTANT: Set the flash address to `0x0` (zero), not `0x1000`.** If the tool already shows the `0x` prefix, type just `0`. Select the downloaded firmware in that one row and double-check the address before clicking **Program**. Leave **Erase all** unchecked and flash mode, frequency, and size at **Keep** if offered. Wait for flashing to finish.
+4. Disconnect from the flasher, then tap **RST** if the board does not reboot. The CircuitTracer splash shows the firmware version. Disconnect the first board and repeat with the second.
 
 **No port on Windows?** Try another USB data cable or port. If the board still does not show up, install the [Silicon Labs CP210x driver](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers?tab=downloads). **Port appears but it won't connect?** Hold **PRG**, tap **RST**, release **PRG**, and retry.
 
 ### Command-line fallback
 
-If your browser does not support USB serial, install [Espressif esptool](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/installation.html). With Python installed, run the following from the download folder. Replace `COM7` with your port and use only the command for your chosen image:
+If neither web flasher works, use [Espressif esptool](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/installation.html). With Python installed, run these commands from the download folder. Replace `COM7` with your board's port:
 
 ```powershell
 py -m pip install "esptool>=5,<6"
+py -m esptool --chip esp32s3 --port COM7 write-flash 0x0 CircuitTracer-v0.2.0-Heltec-V3-US915.bin
 ```
-
-**First install (resets the saved role):**
-
-```powershell
-py -m esptool --chip esp32s3 --port COM7 write-flash 0x0 CircuitTracer-v0.2.0-Heltec-V3-US915-first-install.bin
-```
-
-**Update an existing CircuitTracer (keeps the saved role):**
-
-```powershell
-py -m esptool --chip esp32s3 --port COM7 write-flash 0x10000 CircuitTracer-v0.2.0-Heltec-V3-US915-update.bin
-```
-
 
 ## Use it
 
@@ -90,7 +71,7 @@ pio device list
 pio run -e heltec-v3-us915 -t upload --upload-port PORT
 ```
 
-Replace `PORT` with the detected port, such as `COM7` on Windows. The compiled `firmware.bin` is the application only, not a complete first-install image. Use the same build on both boards.
+Replace `PORT` with the detected port, such as `COM7` on Windows. The compiled `firmware.bin` is the application only, not the bundled install/update image. Use the same build on both boards.
 
 **Where to make changes:** `CircuitTracer/CircuitTracer.ino` contains the display, transmit/receive logic, splash and firmware version. `CircuitTracer/Mode.h` defines mode selection, meter scaling and ripple timing. `CircuitTracer/PowerButton.h` handles the button and sleep timing; `CircuitTracer/Presence.h` controls beacon timeout. `platformio.ini` pins the board environment and library versions. After a change, re-run the host tests and do the unplug/replug test on both units.
 
@@ -113,3 +94,7 @@ Serial diagnostics run at 115200 baud. `tests/presence_test.cpp` covers timeout 
 ## License
 
 CircuitTracer's original source code and documentation are available under the [MIT License](LICENSE). Dependencies retain their own licenses, including [RadioLib](https://github.com/jgromes/RadioLib), [U8g2 and its fonts](https://github.com/olikraus/u8g2), and [Arduino-ESP32](https://github.com/espressif/arduino-esp32). This repository's MIT license does not cover those components. See the [firmware third-party notices](firmware/THIRD-PARTY-NOTICES.md) and [rebuild materials](firmware/REBUILD.md).
+
+## Future ideas
+
+See the [CircuitTracer roadmap](ROADMAP.md).
